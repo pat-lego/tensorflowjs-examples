@@ -76,6 +76,54 @@
             margin-bottom: 20px;
         }
 
+        .training-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .image-counter {
+            background: #e3f2fd;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: 600;
+            color: #1976d2;
+            border: 1px solid #90caf9;
+        }
+
+        .btn-add {
+            background: linear-gradient(45deg, #28a745, #20c997);
+        }
+
+        .btn-remove {
+            background: linear-gradient(45deg, #dc3545, #c82333);
+        }
+
+        .upload-box .remove-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 25px;
+            height: 25px;
+            font-size: 12px;
+            cursor: pointer;
+            display: none;
+        }
+
+        .upload-box.filled .remove-btn {
+            display: block;
+        }
+
+        .upload-box.filled {
+            position: relative;
+        }
+
         .upload-box {
             border: 3px dashed #dee2e6;
             border-radius: 15px;
@@ -306,42 +354,39 @@
     <div class="container">
         <div class="header">
             <h1>🔍 Image Similarity Detector</h1>
-            <p>Upload 3 training images, then test if a 4th image is similar using TensorFlow.js</p>
+            <p>Upload 3-10 training images, then test if another image is similar using TensorFlow.js</p>
         </div>
 
         <div class="main-content">
             <!-- Model Status -->
             <div class="model-info">
-                <strong>🧠 Model:</strong> MobileNet (ImageNet Normalized) | 
-                <strong>📊 Method:</strong> Smart Multi-Metric Analysis with Identical Image Detection |
-                <strong>🎯 Thresholds:</strong> 70%+ Very Similar, 40-69% Possibly Similar, <40% Different |
-                <strong>🔍 Debug:</strong> Check console for raw similarity scores |
+                <strong>🧠 Model:</strong> MobileNet (Category-Aware) | 
+                <strong>📊 Method:</strong> Smart Multi-Level Analysis with Intra-Class Detection |
+                <strong>🎯 Thresholds:</strong> 65%+ Very Similar, 35-64% Possibly Similar, <35% Different |
+                <strong>🔍 Features:</strong> Identical Detection (>95%), Category Detection (60%+ avg), Multi-Similarity Boost |
+                <strong>🔍 Debug:</strong> Check console for detailed analysis |
                 <strong>⚡ Status:</strong> <span id="modelStatus">Loading...</span>
             </div>
 
             <!-- Training Images Section -->
             <div class="section">
                 <h2>📚 Training Images</h2>
-                <p style="margin-bottom: 20px; color: #6c757d;">Upload 3 images that represent what you want to detect. The model will learn the visual features of these images.</p>
+                <p style="margin-bottom: 20px; color: #6c757d;">Upload 3-10 images that represent what you want to detect. More images = better accuracy!</p>
                 
-                <div class="upload-grid">
-                    <div class="upload-box" onclick="triggerUpload('train1')">
-                        <div class="upload-icon">📷</div>
-                        <div class="upload-text">Training Image 1</div>
-                        <input type="file" id="train1" class="file-input" accept="image/*" onchange="handleImageUpload(event, 'train1')">
+                <div class="training-controls">
+                    <button id="addImageBtn" class="btn btn-add" onclick="addTrainingImage()">
+                        ➕ Add Training Image
+                    </button>
+                    <button id="removeLastBtn" class="btn btn-remove" onclick="removeLastTrainingImage()">
+                        ➖ Remove Last
+                    </button>
+                    <div class="image-counter" id="imageCounter">
+                        Images: <span id="imageCount">3</span>/10
                     </div>
-                    
-                    <div class="upload-box" onclick="triggerUpload('train2')">
-                        <div class="upload-icon">📷</div>
-                        <div class="upload-text">Training Image 2</div>
-                        <input type="file" id="train2" class="file-input" accept="image/*" onchange="handleImageUpload(event, 'train2')">
-                    </div>
-                    
-                    <div class="upload-box" onclick="triggerUpload('train3')">
-                        <div class="upload-icon">📷</div>
-                        <div class="upload-text">Training Image 3</div>
-                        <input type="file" id="train3" class="file-input" accept="image/*" onchange="handleImageUpload(event, 'train3')">
-                    </div>
+                </div>
+                
+                <div class="upload-grid" id="trainingGrid">
+                    <!-- Training images will be dynamically generated here -->
                 </div>
 
                 <button id="processTrainingBtn" class="btn" disabled onclick="processTrainingImages()">
@@ -415,8 +460,100 @@
                 this.trainingImages = {};
                 this.testImage = null;
                 this.isModelLoaded = false;
+                this.maxTrainingImages = 10;
+                this.minTrainingImages = 3;
+                this.currentImageCount = 3;
                 
                 this.initializeModel();
+                this.initializeTrainingGrid();
+            }
+
+            initializeTrainingGrid() {
+                // Create initial 3 training image slots
+                this.updateTrainingGrid();
+                this.updateImageCounter();
+                this.updateTrainingControls();
+            }
+
+            updateTrainingGrid() {
+                const grid = document.getElementById('trainingGrid');
+                grid.innerHTML = '';
+                
+                for (let i = 1; i <= this.currentImageCount; i++) {
+                    const uploadBox = this.createTrainingImageBox(i);
+                    grid.appendChild(uploadBox);
+                }
+            }
+
+            createTrainingImageBox(index) {
+                const imageId = `train${index}`;
+                const uploadBox = document.createElement('div');
+                uploadBox.className = 'upload-box';
+                uploadBox.onclick = () => triggerUpload(imageId);
+                
+                uploadBox.innerHTML = `
+                    <div class="upload-icon">📷</div>
+                    <div class="upload-text">Training Image ${index}</div>
+                    <input type="file" id="${imageId}" class="file-input" accept="image/*" onchange="handleImageUpload(event, '${imageId}')">
+                    <button class="remove-btn" onclick="removeSpecificImage('${imageId}')" title="Remove this image">×</button>
+                `;
+                
+                return uploadBox;
+            }
+
+            addTrainingImage() {
+                if (this.currentImageCount < this.maxTrainingImages) {
+                    this.currentImageCount++;
+                    this.updateTrainingGrid();
+                    this.updateImageCounter();
+                    this.updateTrainingControls();
+                    this.updateUI();
+                }
+            }
+
+            removeLastTrainingImage() {
+                if (this.currentImageCount > this.minTrainingImages) {
+                    const imageId = `train${this.currentImageCount}`;
+                    delete this.trainingImages[imageId];
+                    this.currentImageCount--;
+                    this.updateTrainingGrid();
+                    this.updateImageCounter();
+                    this.updateTrainingControls();
+                    this.updateUI();
+                }
+            }
+
+            removeSpecificImage(imageId) {
+                delete this.trainingImages[imageId];
+                // Re-render the grid to reflect the change
+                this.updateTrainingImageDisplay();
+                this.updateUI();
+            }
+
+            updateTrainingImageDisplay() {
+                // Update the visual state of uploaded images
+                for (let i = 1; i <= this.currentImageCount; i++) {
+                    const imageId = `train${i}`;
+                    const uploadBox = document.getElementById(imageId)?.parentElement;
+                    if (uploadBox && this.trainingImages[imageId]) {
+                        uploadBox.classList.add('filled');
+                    } else if (uploadBox) {
+                        uploadBox.classList.remove('filled');
+                    }
+                }
+            }
+
+            updateImageCounter() {
+                const uploadedCount = Object.keys(this.trainingImages).length;
+                document.getElementById('imageCount').textContent = `${uploadedCount}/${this.currentImageCount}`;
+            }
+
+            updateTrainingControls() {
+                const addBtn = document.getElementById('addImageBtn');
+                const removeBtn = document.getElementById('removeLastBtn');
+                
+                addBtn.disabled = this.currentImageCount >= this.maxTrainingImages;
+                removeBtn.disabled = this.currentImageCount <= this.minTrainingImages;
             }
 
             async initializeModel() {
@@ -451,11 +588,10 @@
                     return;
                 }
 
-                const imageIds = ['train1', 'train2', 'train3'];
-                const uploadedImages = imageIds.filter(id => this.trainingImages[id]);
-
-                if (uploadedImages.length < 3) {
-                    this.showStatus('Please upload all 3 training images first.', 'warning', 'trainingStatus');
+                const uploadedImageIds = Object.keys(this.trainingImages);
+                
+                if (uploadedImageIds.length < this.minTrainingImages) {
+                    this.showStatus(`Please upload at least ${this.minTrainingImages} training images first.`, 'warning', 'trainingStatus');
                     return;
                 }
 
@@ -465,26 +601,26 @@
                     
                     this.trainingFeatures = [];
                     
-                    for (let i = 0; i < imageIds.length; i++) {
-                        const imageId = imageIds[i];
+                    for (let i = 0; i < uploadedImageIds.length; i++) {
+                        const imageId = uploadedImageIds[i];
                         const img = this.trainingImages[imageId];
                         
                         if (!img) {
-                            throw new Error(`Training image ${i + 1} is missing or invalid`);
+                            throw new Error(`Training image ${imageId} is missing or invalid`);
                         }
                         
-                        this.showStatus(`Processing training image ${i + 1} of 3...`, 'info', 'trainingStatus');
+                        this.showStatus(`Processing training image ${i + 1} of ${uploadedImageIds.length}...`, 'info', 'trainingStatus');
                         
                         try {
                             const features = await this.extractFeatures(img);
                             this.trainingFeatures.push(features);
                         } catch (featureError) {
-                            throw new Error(`Failed to extract features from training image ${i + 1}: ${featureError.message}`);
+                            throw new Error(`Failed to extract features from training image ${imageId}: ${featureError.message}`);
                         }
                     }
 
                     this.showLoading('trainingLoading', false);
-                    this.showStatus('Training images processed successfully! You can now test an image.', 'success', 'trainingStatus');
+                    this.showStatus(`${uploadedImageIds.length} training images processed successfully! You can now test an image.`, 'success', 'trainingStatus');
                     this.updateUI();
                     
                 } catch (error) {
@@ -545,19 +681,37 @@
                     console.log('Raw cosine similarities:', rawSimilarities.map(s => Math.round(s * 100) + '%'));
                     console.log('Final combined scores:', detailedSimilarities.map(s => Math.round(s.combined * 100) + '%'));
                     
-                    // Special case: if raw similarities are very high (>0.95), likely identical images
+                    // Smart similarity detection with multiple thresholds
                     const maxRawSimilarity = Math.max(...rawSimilarities);
+                    const avgRawSimilarity = rawSimilarities.reduce((sum, sim) => sum + sim, 0) / rawSimilarities.length;
+                    const combinedScores = detailedSimilarities.map(sim => sim.combined);
                     let avgSimilarity;
                     
                     if (maxRawSimilarity > 0.95) {
-                        // Likely identical or near-identical images - use less aggressive processing
-                        console.log('🎯 Detected likely identical/very similar images (raw similarity >95%)');
+                        // Likely identical or near-identical images
+                        console.log('🎯 Detected likely identical images (raw similarity >95%)');
                         console.log('📈 Using optimized scoring for identical images');
-                        avgSimilarity = Math.max(0.8, maxRawSimilarity * 0.9); // Ensure high score for identical images
+                        avgSimilarity = Math.max(0.8, maxRawSimilarity * 0.9);
+                    } else if (avgRawSimilarity > 0.6 && maxRawSimilarity > 0.75) {
+                        // Likely same category with natural variation (e.g., different birds)
+                        console.log('🐦 Detected likely same category with variation (avg raw >60%, max >75%)');
+                        console.log('📊 Using category-aware scoring');
+                        // Use less aggressive processing for category similarities
+                        const categoryOptimizedScores = combinedScores.map(score => {
+                            // Apply gentler transform for category similarities
+                            return score > 0.3 ? score * 1.2 : score; // Boost medium-high similarities
+                        });
+                        avgSimilarity = this.calculateRobustAverage(categoryOptimizedScores);
+                        avgSimilarity = Math.min(0.85, avgSimilarity); // Cap to prevent over-boosting
+                    } else if (maxRawSimilarity > 0.5 && rawSimilarities.filter(s => s > 0.4).length >= 3) {
+                        // Multiple training images show moderate similarity - likely related category
+                        console.log('🔍 Detected multiple moderate similarities (related category)');
+                        console.log('⚖️ Using moderate similarity processing');
+                        avgSimilarity = this.calculateRobustAverage(combinedScores);
+                        avgSimilarity = Math.min(0.75, avgSimilarity * 1.1); // Small boost for consistent similarities
                     } else {
-                        // Extract combined scores and use normal processing
+                        // Extract combined scores and use standard processing
                         console.log('📊 Using standard multi-metric analysis');
-                        const combinedScores = detailedSimilarities.map(sim => sim.combined);
                         avgSimilarity = this.calculateRobustAverage(combinedScores);
                     }
                     
@@ -747,54 +901,70 @@
             }
 
             applyDiscriminativeTransform(score) {
-                // Apply a smarter discriminative transformation
-                // Be conservative for medium similarities, but preserve very high ones
+                // Apply a more balanced discriminative transformation
+                // Less aggressive for legitimate similarities while still reducing false positives
                 
-                if (score < 0.2) {
-                    // Very low similarity - make it even lower
-                    return score * 0.3;
-                } else if (score < 0.4) {
-                    // Low similarity - reduce significantly
-                    return 0.06 + (score - 0.2) * 0.4;
-                } else if (score < 0.7) {
-                    // Medium similarity - apply moderate reduction (this is where false positives occur)
-                    return 0.14 + (score - 0.4) * 0.5;
-                } else if (score < 0.85) {
-                    // High similarity - less aggressive reduction
-                    return 0.29 + (score - 0.7) * 0.8;
+                if (score < 0.15) {
+                    // Very low similarity - make it much lower (likely completely different)
+                    return score * 0.2;
+                } else if (score < 0.3) {
+                    // Low similarity - reduce significantly (probably different categories)
+                    return 0.03 + (score - 0.15) * 0.3;
+                } else if (score < 0.5) {
+                    // Medium-low similarity - moderate reduction (could be similar categories)
+                    return 0.075 + (score - 0.3) * 0.6;
+                } else if (score < 0.75) {
+                    // Medium-high similarity - preserve more (likely same category)
+                    return 0.195 + (score - 0.5) * 0.8;
+                } else if (score < 0.9) {
+                    // High similarity - minimal reduction (definitely same category)
+                    return 0.395 + (score - 0.75) * 0.9;
                 } else {
-                    // Very high similarity (likely identical/very similar images) - minimal reduction
-                    return 0.41 + (score - 0.85) * 0.9;
+                    // Very high similarity - almost no reduction (identical or near-identical)
+                    return 0.53 + (score - 0.9) * 0.95;
                 }
             }
 
             calculateRobustAverage(scores) {
-                // Calculate robust average that's less sensitive to outliers
+                // Calculate robust average that's less aggressive about outliers for similar images
                 if (scores.length === 0) return 0;
                 
-                // Sort scores to find median and detect outliers
+                // Sort scores to find median
                 const sortedScores = [...scores].sort((a, b) => a - b);
                 const median = sortedScores[Math.floor(sortedScores.length / 2)];
-                
-                // Calculate standard deviation
                 const mean = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+                
+                // For similar category images, we want to be less aggressive about outliers
+                // High scores shouldn't be treated as outliers when we have many training images
+                const maxScore = Math.max(...scores);
+                const minScore = Math.min(...scores);
+                const range = maxScore - minScore;
+                
+                // If the range is reasonable for intra-class variation, use a gentler approach
+                if (range < 0.3 && mean > 0.2) {
+                    // Low variance, reasonable scores - likely same category with natural variation
+                    console.log('🔍 Detected low variance, treating as intra-class similarities');
+                    return (mean * 0.6) + (maxScore * 0.4); // Favor the higher similarities
+                }
+                
+                // Calculate standard deviation with more permissive outlier detection
                 const variance = scores.reduce((sum, score) => sum + Math.pow(score - mean, 2), 0) / scores.length;
                 const stdDev = Math.sqrt(variance);
                 
-                // Filter out outliers (scores more than 1.5 standard deviations from mean)
-                const filteredScores = scores.filter(score => Math.abs(score - mean) <= 1.5 * stdDev);
+                // Use more permissive outlier detection (2.0 instead of 1.5 standard deviations)
+                const filteredScores = scores.filter(score => Math.abs(score - mean) <= 2.0 * stdDev);
                 
                 // If we filtered out too many scores, use all scores
-                if (filteredScores.length < Math.max(1, scores.length / 2)) {
+                if (filteredScores.length < Math.max(1, scores.length * 0.7)) {
                     return mean;
                 }
                 
-                // Calculate weighted average favoring the median
+                // Calculate weighted average favoring higher scores for legitimate similarities
                 const filteredMean = filteredScores.reduce((sum, score) => sum + score, 0) / filteredScores.length;
-                const filteredMedian = filteredScores.sort((a, b) => a - b)[Math.floor(filteredScores.length / 2)];
+                const filteredMax = Math.max(...filteredScores);
                 
-                // Return weighted combination of mean and median (median is more robust)
-                return (filteredMean * 0.3) + (filteredMedian * 0.7);
+                // Return weighted combination favoring higher similarities
+                return (filteredMean * 0.7) + (filteredMax * 0.3);
             }
 
             showResults(similarityPercentage, individualSimilarities) {
@@ -807,27 +977,27 @@
                 // Update score
                 scoreElement.textContent = `${similarityPercentage}%`;
                 
-                // Determine result category and styling with adjusted thresholds
+                // Determine result category and styling with improved thresholds
                 let category, resultClass, fillClass, resultText, explanation;
                 
-                if (similarityPercentage >= 70) {
+                if (similarityPercentage >= 65) {
                     category = 'high';
                     resultClass = 'similar';
                     fillClass = 'high';
                     resultText = '✅ Very Similar';
-                    explanation = `Strong visual similarity detected. Final similarities: ${individualSimilarities.map(s => Math.round(s * 100) + '%').join(', ')}`;
-                } else if (similarityPercentage >= 40) {
+                    explanation = `Strong visual similarity detected using smart category-aware analysis. Final similarities: ${individualSimilarities.map(s => Math.round(s * 100) + '%').join(', ')}`;
+                } else if (similarityPercentage >= 35) {
                     category = 'medium';
                     resultClass = 'similar';
                     fillClass = 'medium';
                     resultText = '⚠️ Possibly Similar';
-                    explanation = `Moderate similarity detected. Consider your specific use case. Final similarities: ${individualSimilarities.map(s => Math.round(s * 100) + '%').join(', ')}`;
+                    explanation = `Moderate similarity detected. May be same category with variation. Final similarities: ${individualSimilarities.map(s => Math.round(s * 100) + '%').join(', ')}`;
                 } else {
                     category = 'low';
                     resultClass = 'different';
                     fillClass = 'low';
                     resultText = '❌ Not Similar';
-                    explanation = `Images appear visually different. Final similarities: ${individualSimilarities.map(s => Math.round(s * 100) + '%').join(', ')}`;
+                    explanation = `Images appear visually different across multiple metrics. Final similarities: ${individualSimilarities.map(s => Math.round(s * 100) + '%').join(', ')}`;
                 }
                 
                 // Apply styling
@@ -859,8 +1029,12 @@
                 const processBtn = document.getElementById('processTrainingBtn');
                 const testBtn = document.getElementById('testImageBtn');
                 
-                processBtn.disabled = !this.isModelLoaded || trainingImagesCount < 3;
+                processBtn.disabled = !this.isModelLoaded || trainingImagesCount < this.minTrainingImages;
                 testBtn.disabled = !this.testImage || this.trainingFeatures.length === 0;
+                
+                // Update image counter
+                this.updateImageCounter();
+                this.updateTrainingControls();
             }
         }
 
@@ -873,6 +1047,52 @@
 
         function triggerUpload(inputId) {
             document.getElementById(inputId).click();
+        }
+
+        function addTrainingImage() {
+            detector.addTrainingImage();
+        }
+
+        function removeLastTrainingImage() {
+            detector.removeLastTrainingImage();
+        }
+
+        function removeSpecificImage(imageId) {
+            detector.removeSpecificImage(imageId);
+            // Re-render the grid to show the change immediately
+            detector.updateTrainingGrid();
+            // Restore the uploaded images that remain
+            Object.keys(detector.trainingImages).forEach(id => {
+                const uploadBox = document.getElementById(id)?.parentElement;
+                if (uploadBox) {
+                    // Clear and rebuild with image
+                    const img = detector.trainingImages[id];
+                    uploadBox.innerHTML = '';
+                    
+                    const preview = document.createElement('img');
+                    preview.src = img.src;
+                    preview.className = 'image-preview';
+                    preview.alt = `${id} preview`;
+                    uploadBox.appendChild(preview);
+                    
+                    const newInput = document.createElement('input');
+                    newInput.type = 'file';
+                    newInput.id = id;
+                    newInput.className = 'file-input';
+                    newInput.accept = 'image/*';
+                    newInput.onchange = (e) => handleImageUpload(e, id);
+                    uploadBox.appendChild(newInput);
+                    
+                    const removeBtn = document.createElement('button');
+                    removeBtn.className = 'remove-btn';
+                    removeBtn.onclick = () => removeSpecificImage(id);
+                    removeBtn.title = 'Remove this image';
+                    removeBtn.textContent = '×';
+                    uploadBox.appendChild(removeBtn);
+                    
+                    uploadBox.classList.add('filled');
+                }
+            });
         }
 
         function handleImageUpload(event, inputId) {
@@ -893,17 +1113,7 @@
                     preview.src = e.target.result;
                     preview.className = 'image-preview';
                     preview.alt = `${inputId} preview`;
-                    
                     uploadBox.appendChild(preview);
-                    uploadBox.classList.add('filled');
-                    
-                    // Store the image
-                    if (inputId.startsWith('train')) {
-                        detector.trainingImages[inputId] = img;
-                    } else {
-                        detector.testImage = img;
-                        document.getElementById('resultBox').style.display = 'none';
-                    }
                     
                     // Re-add the file input
                     const newInput = document.createElement('input');
@@ -913,6 +1123,26 @@
                     newInput.accept = 'image/*';
                     newInput.onchange = (e) => handleImageUpload(e, inputId);
                     uploadBox.appendChild(newInput);
+                    
+                    // Add remove button for training images
+                    if (inputId.startsWith('train')) {
+                        const removeBtn = document.createElement('button');
+                        removeBtn.className = 'remove-btn';
+                        removeBtn.onclick = () => removeSpecificImage(inputId);
+                        removeBtn.title = 'Remove this image';
+                        removeBtn.textContent = '×';
+                        uploadBox.appendChild(removeBtn);
+                    }
+                    
+                    uploadBox.classList.add('filled');
+                    
+                    // Store the image
+                    if (inputId.startsWith('train')) {
+                        detector.trainingImages[inputId] = img;
+                    } else {
+                        detector.testImage = img;
+                        document.getElementById('resultBox').style.display = 'none';
+                    }
                     
                     detector.updateUI();
                 };
@@ -932,17 +1162,10 @@
         function clearTrainingImages() {
             detector.trainingImages = {};
             detector.trainingFeatures = [];
+            detector.currentImageCount = detector.minTrainingImages; // Reset to minimum
             
-            ['train1', 'train2', 'train3'].forEach(id => {
-                const uploadBox = document.getElementById(id).parentElement;
-                uploadBox.innerHTML = `
-                    <div class="upload-icon">📷</div>
-                    <div class="upload-text">Training Image ${id.slice(-1)}</div>
-                    <input type="file" id="${id}" class="file-input" accept="image/*" onchange="handleImageUpload(event, '${id}')">
-                `;
-                uploadBox.classList.remove('filled');
-                uploadBox.onclick = () => triggerUpload(id);
-            });
+            // Regenerate the training grid
+            detector.updateTrainingGrid();
             
             document.getElementById('trainingStatus').style.display = 'none';
             document.getElementById('resultBox').style.display = 'none';
